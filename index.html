@@ -293,12 +293,13 @@ async function fetchFont(k,onp){
 }
 async function boot(){
   const need=[...new Set([S.font,...Object.values(S.cf)])].filter(k=>FONTS.some(f=>f.k===k));
-  const order=[...need,...FONTS.map(f=>f.k).filter(k=>!need.includes(k))];
+  const order=[...need,...FONTS.map(f=>f.k).filter(k=>!need.includes(k)),...XFONTS.map(f=>f.k)];
   const prog={};const upd=()=>{const tot=order.reduce((a,k)=>a+(prog[k]||0)*D.size[k],0)/order.reduce((a,k)=>a+D.size[k],0);return Math.round(tot*100)};
   try{await fetchFont(order[0],p=>{prog[order[0]]=p;$('lp').style.width=Math.round(p*100)+'%';$('lt').textContent=Math.round(p*100)+'%'})}
   catch(e){$('lt').textContent='字体载入失败，请联网后刷新';return}
   $('load').remove();render();
   for(const k of order.slice(1)){try{await fetchFont(k,p=>{prog[k]=p;$('foot').textContent='其余字体下载中 '+upd()+'%'});render()}catch(e){$('foot').textContent='部分字体未下载，联网后刷新即可'}}
+  try{await ensureBgs(true)}catch(e){}
   if(upd()>=100)$('foot').textContent='字体已全部缓存，可离线使用';
   setTimeout(()=>{if($('foot').textContent.startsWith('字体已'))$('foot').textContent=''},4000);
   render();
@@ -764,6 +765,23 @@ const _rs=window.onresize;
 window.addEventListener('resize',()=>{if(!$('paperView').hidden)renderPaper()});
 
 window.addEventListener('resize',()=>render());
+// ---------- 离线 Service Worker ----------
+// 优先注册应用根目录的 sw.js（GitHub Pages 上与 index.html 同级，作用域覆盖整页）；
+// 不存在时退回 assets/sw.js。先探测内容类型，避免把 404/HTML 当脚本注册。
+// 注册失败只影响离线能力，页面功能不受影响。
+async function regSW(){
+  if(!('serviceWorker' in navigator))return;
+  for(const u of ['sw.js','assets/sw.js']){
+    try{
+      const r=await fetch(u);
+      if(!r.ok)continue;
+      if(!/javascript|ecmascript/.test(r.headers.get('content-type')||''))continue;
+      await navigator.serviceWorker.register(u);
+      return;
+    }catch(e){}
+  }
+}
+regSW();
 $('txt').value=S.text;render();boot();
 </script>
 </body>
